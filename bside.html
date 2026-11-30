@@ -64,11 +64,9 @@
 .video-card { break-inside: avoid; margin: 0 0 28px; }
 .video-frame { position: relative; overflow: hidden; background: #111; }
 .video-frame video { width: 100%; display: block; filter: grayscale(50%); transition: filter 0.5s ease; }
-.video-frame:hover video { filter: grayscale(0%); }
+.video-frame:hover video, .video-frame.is-playing video { filter: grayscale(0%); }
 .video-frame iframe { width: 100%; aspect-ratio: 16 / 9; border: 0; display: block; }
 .video-card figcaption { margin-top: 12px; font-family: 'IBM Plex Mono', monospace; font-size: 12px; letter-spacing: 1px; color: #777; }
-.sound-btn { position: absolute; right: 12px; bottom: 12px; padding: 5px 12px; border: 1px solid rgba(255,255,255,0.3); border-radius: 50px; background: rgba(0,0,0,0.55); color: #fff; font-family: 'IBM Plex Mono', monospace; font-size: 11px; letter-spacing: 1px; cursor: none; }
-.sound-btn:hover { border-color: #fff; }
 .video-empty { text-align: center; font-family: 'IBM Plex Mono', monospace; font-size: 13px; letter-spacing: 3px; color: #444; padding: 80px 0; }
 
 /* 모바일 대응 */
@@ -76,8 +74,7 @@
 @media (max-width: 768px) {
     .bside-hero h1 { font-size: 15vw; letter-spacing: -1px; }
     .custom-cursor { display: none; } body { cursor: auto; }
-    .sound-btn { cursor: auto; }
-}
+    }
 @media (max-width: 600px) { .video-grid { column-count: 1; } }
     </style>
     <link rel="stylesheet" href="style.css?v=1122">
@@ -124,8 +121,12 @@
             // 화면에 보일 때만 재생(데이터·배터리 절약)
             const io = new IntersectionObserver((entries) => {
                 entries.forEach((e) => {
-                    if (e.isIntersecting) e.target.play().catch(() => {});
-                    else e.target.pause();
+                    if (e.isIntersecting) {
+                        if (e.target.dataset.userPaused !== '1') e.target.play().catch(() => {});
+                    } else if (!e.target.paused) {
+                        e.target._autoPause = true;   // 스크롤로 벗어나서 멈춘 것(사용자가 멈춘 게 아님)
+                        e.target.pause();
+                    }
                 });
             }, { threshold: 0.5 });
 
@@ -156,20 +157,14 @@
                     el.preload = 'metadata';
                     frame.appendChild(el);
 
-                    if (reduceMotion) {
-                        el.controls = true;           // 움직임 줄이기: 자동재생 대신 직접 재생
-                    } else {
-                        io.observe(el);
-                        const btn = document.createElement('button');
-                        btn.type = 'button';
-                        btn.className = 'sound-btn';
-                        btn.textContent = 'SOUND OFF';
-                        btn.addEventListener('click', () => {
-                            el.muted = !el.muted;
-                            btn.textContent = el.muted ? 'SOUND OFF' : 'SOUND ON';
-                        });
-                        frame.appendChild(btn);
-                    }
+                    // 항상 컨트롤 표시 — 모바일(저전력 모드·데이터 절약)에서 자동재생이 막혀도 직접 재생 가능
+                    el.controls = true;
+                    el.addEventListener('play', () => { frame.classList.add('is-playing'); el.dataset.userPaused = '0'; });
+                    el.addEventListener('pause', () => {
+                        if (el._autoPause) { el._autoPause = false; return; }
+                        el.dataset.userPaused = '1';   // 사용자가 직접 멈추면 스크롤해도 다시 자동재생하지 않음
+                    });
+                    if (!reduceMotion) io.observe(el);   // 데스크톱 등 허용되는 환경에선 화면에 보일 때 무음 자동재생
                 } else {
                     return;
                 }
